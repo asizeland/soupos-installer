@@ -1,0 +1,172 @@
+# SoupOS installer workspace
+
+Installer scripts and live/installer image packaging for SoupOS live here,
+separate from the `Yaki-Imo` package-manager repository. New installer and live
+system image work belongs in this directory.
+
+Related sibling directories under `Projects/`:
+
+- `Yaki-Imo/` — `pkg` package manager Rust workspace. Its `live/` directory now
+  only contains the NixOS **package-manager smoke-test appliance** ISO
+  (`build.sh`/`run.sh`/`verify.sh`, command `yakimo-live`); that ISO is not a
+  SoupOS installer.
+- `ports/` — recipe tree (`pkg-meta.toml` recipes).
+- `yakimo-stage3/` — stage3 rootfs build scripts.
+
+## What is currently in this directory (moved baseline)
+
+These five files were moved out of `Yaki-Imo/live/` (formerly tracked in git):
+
+| File | Purpose |
+|---|---|
+| `yakimo-install.sh` | Target installer run inside the live environment: explicit `--root`/`--efi` device checks, optional `mkfs.ext4` on root only (never formats EFI automatically), stage3 tar extraction with sha256 verification, chroot `pkg db check`/Bubblewrap user-namespace test, kernel install, UUID `fstab` and `/etc/hostname`, `grub-install` + `grub.cfg`, mount cleanup. |
+| `installer.nix` | NixOS `installation-cd-minimal` config producing the installer ISO with embedded stage3 archive and `yakimo-install`. |
+| `build-installer.sh` | Builds the baseline installer ISO into `./out/yakimo-installer-0.1.0-x86_64.iso` (+ `.sha256`). |
+| `run-installer.sh` | Boots the installer ISO (or `--installed` test disk) in UEFI QEMU. |
+| `verify-installer.sh` | Automated `expect` QEMU install + installed-boot + `pkg` smoke test. |
+
+**Limitations of this baseline**: its live environment is a pinned NixOS
+appliance, not SoupOS, and its embedded stage3 archive is pinned to the old
+`v0.1.0` release (`installer.nix` `stage3Name`/`stage3Sha256` and
+`yakimo-install.sh` `STAGE3_NAME`). It also installs a kernel via network
+`pkg install` inside chroot and leaves passwordless test consoles. `Yaki-Imo`
+`docs/bootstrap-handoff.md` and `docs/installation-media.md` still describe its
+historical behavior and may be updated or moved by the owner.
+
+## Commands (run from this directory)
+
+```sh
+sh build-installer.sh      # builds baseline ISO into ./out/
+sh run-installer.sh        # QEMU boot of live installer ISO
+sh run-installer.sh --installed
+sh verify-installer.sh     # automated QEMU end-to-end (legacy stage3 flow)
+```
+
+Overrides: `YAKIMO_STAGE3`, `YAKIMO_IMAGE_OUT`, `YAKIMO_INSTALLER_ISO`,
+`YAKIMO_REPO` (defaults to sibling `../Yaki-Imo`, used for the flake `nixpkgs`
+pin). Generated files stay under `./out/`, `./result-installer`, and `./.build/`.
+
+## Live SoupOS USB image + offline installer (current path)
+
+Files:
+
+| File | Purpose |
+|---|---|
+| `soupos-live-install.sh` | Offline target installer embedded in the live image at `/usr/sbin/soupos-install`. Extracts a verified golden `rootfs.tar.xz` offline (no network, no package compilation during install), writes UUID-based `/etc/fstab`, hostname/hosts, fresh `/etc/machine-id`, regenerates SSH host keys, installs GRUB EFI (`BOOTX64.EFI` + `grub.cfg` loader chain, matching the Dell's proven no-initramfs UEFI boot), and runs `pkg db check` and `pkg check` inside chroot (both must pass). |
+| `build-live-usb.sh` | Runs as root on a clean SoupOS host (e.g. the reference laptop via SSH). Verifies `pkg db check` first, snapshots rootfs into staging (excludes `/proc`, `/sys`, `/dev`, `/run`, `/tmp`, `/var/lib/pkg/build`, `/var/lib/pkg/cache`, `/var/cache/pkg`, `/swapfile`), materializes `/boot/vmlinuz-*` as regular files, creates `rootfs.tar.xz` + sha256, and builds a `dd`-writable raw GPT image (FAT32 ESP + ext4 live root) plus `.xz` compressed form. |
+| `qemu-verify.sh` | Rootless QEMU + OVMF UEFI end-to-end test: boots the live image from a USB-storage device, SSHes in and runs `soupos-install` onto a blank scratch disk, then reboots the installed disk alone and verifies hostname, `fstab`, kernel file, and `pkg db check` / `pkg check`. |
+| `assets/` | `BOOTX64.EFI` (GRUB EFI binary from the reference laptop ESP, sha256 `a831af01...`) and static musl `mkfs.fat` from `dosfstools` 4.2 (used when formatting a new ESP). |
+
+### Building the image (on the SoupOS reference machine as root)
+
+Requires `pkg db check` and `pkg check` to be clean on the host before starting
+(and close any running Firefox first — running Firefox as root writes
+`.parentlock`/`lock` files into its store directory).
+
+```sh
+build-live-usb.sh \
+    --assets-dir /path/to/assets \
+    --installer-script /path/to/soupos-live-install.sh \
+    --work-dir /root/soupos-live-build
+```
+
+Outputs in `<work-dir>/out/`:
+- `soupos-live-x86_64.img` (raw GPT disk image; size printed by script)
+- `soupos-live-x86_64.img.xz` (xz-compressed image for fast transfer)
+- `.sha256` checksum files for both
+
+### Verification status
+
+Verified on 2026-12-28 with `qemu-verify.sh` (`QEMU_VERIFY_OK`, exit 0) under
+OVMF UEFI + KVM: booted the `.img` from a QEMU `usb-storage` device via GRUB's
+`EFI/BOOT/BOOTX64.EFI` into OpenRC (`/dev/sda2` root), `pkg db check` and
+`pkg check` clean in live, ran `soupos-install` onto a blank virtio disk
+(`SOUPOS_INSTALL_COMPLETE`, target chroot checks clean), then booted the
+installed disk alone via OVMF (`soupos-installed` on `/dev/vda2`, UUID `fstab`
+match, `pkg db check` and `pkg check` clean).
+
+Running `qemu-verify.sh` (example with Nix-provided qemu + OVMF):
+
+```sh
+QEMU_BIN=/path/to/qemu-system-x86_64 \
+OVMF_CODE=/path/to/edk2-x86_64-code.fd \
+OVMF_VARS=/path/to/edk2-i386-vars.fd \
+./qemu-verify.sh --image /path/to/soupos-live-x86_64.img \
+    --ssh-key ~/.ssh/id_ed25519_soupos
+```
+
+Note: booting the raw `.img` directly in QEMU mutates its ext4 live partition
+(it is a read-write root filesystem); flash from the pristine `.img.xz` if you
+want the untouched golden snapshot. Also, cheap QLC USB sticks can collapse to
+<1 MB/s sustained write after their SLC cache fills — avoid raw `dd` onto those
+when possible, and never unplug a stick while `dd`/`fsync` is still running.
+
+### Flashing to a USB stick (from any Linux machine)
+
+Verify the target device path with `lsblk -o NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MODEL,TRAN`
+first. Unmount any auto-mounted USB partitions. Write to the **whole device**,
+never a partition:
+
+```sh
+(cd out && sha256sum -c soupos-live-x86_64.img.xz.sha256)
+xz -dc out/soupos-live-x86_64.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
+sync
+```
+
+Requirements:
+- USB stick capacity **at least equal to the uncompressed `.img` size** (check
+  `ls -l` of `soupos-live-x86_64.img` on the build host or the `MiB` size in
+  `build-live-usb` output). Usually 16 GB or larger.
+- Firmware **Secure Boot must be disabled** (GRUB/kernel are not Microsoft-signed).
+- The Dell's UEFI boots removable media via the fallback `\EFI\BOOT\BOOTX64.EFI`
+  path without NVRAM changes. If the internal disk boots instead, use the Dell
+  F12 boot menu and select the USB stick.
+
+### Booting and installing from the live USB
+
+1. Boot the live USB. It boots the prebuilt kernel straight from its ext4 root
+   partition (no initramfs; kernel has built-in xHCI USB, USB storage, NVMe/VMD,
+   and ext4 support) and starts OpenRC with `dbus`, `NetworkManager`, and
+   `sshd-pkg`. tty1 automatically opens a root shell. GRUB passes
+   `root=PARTUUID=... rootwait` (GPT partition UUID, not `/dev/sdXN` or
+   `root=UUID=`) because with no initramfs `UUID=` lookup disables `rootwait`
+   before USB storage finishes enumerating (~1.5s after root mount attempt).
+2. Optional desktop: run `startxfce4` (`startx` also works via `/root/.xinitrc`).
+   A desktop icon "Install SoupOS" opens an `xfce4-terminal` running the installer.
+3. Run the installer (check `lsblk` for disk names — live USB is typically `/dev/sdX`
+   and internal NVMe `/dev/nvme0n1`):
+
+   Full-disk wipe and install (destroys everything on the target disk):
+
+   ```sh
+   soupos-install --disk /dev/nvme0n1
+   ```
+
+   Existing partition layout (e.g. reusing p1 as ESP and formatting p2 as root):
+
+   ```sh
+   soupos-install --root-dev /dev/nvme0n1p2 --efi-dev /dev/nvme0n1p1 --format-root
+   ```
+
+   Useful flags: `--hostname NAME` (default `soupos`), `--format-efi` (reformat ESP
+   FAT32 too), `--yes` (skip typing `YES`), `--no-check` (skip chroot checks).
+   The installer refuses to touch devices backing any currently mounted
+   filesystem, so it cannot overwrite the running live USB.
+
+4. On `SOUPOS_INSTALL_COMPLETE`, power off / reboot and remove the USB stick (or
+   choose internal NVMe in the F12 menu). The installed system boots straight to
+   a root shell on tty1.
+
+### Security / test-system defaults inherited from reference host
+
+- Root password is locked (`*` in `/etc/shadow`); tty1 has a passwordless root
+  shell via `/etc/inittab` (`c1:3:respawn:...`). Run `passwd` to set a password and
+  edit `/etc/inittab` if you want normal login prompts.
+- `/root/.ssh/authorized_keys` from the reference host is included so SSH key
+  login works on live and installed systems (useful for remote debugging). SSH
+  host keys are freshly generated per install. Remove
+  `/root/.ssh/authorized_keys` on untrusted machines.
+- `/usr/src/ports-git` (local git checkout of recipes) is included in the golden
+  rootfs; it is refreshed via `git pull` on the machine itself.
+- Installed targets keep `soupos-install` and `/usr/lib/soupos-install/` (without
+  the nested `rootfs.tar.xz`, which is only stored on the live USB).
