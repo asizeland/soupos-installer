@@ -76,13 +76,25 @@ Outputs in `<work-dir>/out/`:
 
 ### Verification status
 
-Verified on 2026-12-28 with `qemu-verify.sh` (`QEMU_VERIFY_OK`, exit 0) under
-OVMF UEFI + KVM: booted the `.img` from a QEMU `usb-storage` device via GRUB's
+Current image (raw size 11521 MiB, built 2026-12-29 from reference laptop with
+`pm-utils`, `adwaita-icon-theme`, `xorg-server` `21.1.26-r1` DRI path fix, Mesa
+`crocus` DRI driver, and `openssh` `10.0.1-r1` declarative `sshd` user/group hooks;
+`pkg db check` and `pkg check` clean on source root):
+
+Verified with `qemu-verify.sh` (`QEMU_VERIFY_OK`, exit 0) under OVMF UEFI + KVM:
+booted the `.img` from a QEMU `usb-storage` device via GRUB's
 `EFI/BOOT/BOOTX64.EFI` into OpenRC (`/dev/sda2` root), `pkg db check` and
 `pkg check` clean in live, ran `soupos-install` onto a blank virtio disk
 (`SOUPOS_INSTALL_COMPLETE`, target chroot checks clean), then booted the
 installed disk alone via OVMF (`soupos-installed` on `/dev/vda2`, UUID `fstab`
-match, `pkg db check` and `pkg check` clean).
+match, `pkg db check` and `pkg check` clean). Additional boot of that installed
+target verified `sshd -t`, declarative `sshd` account, `no failed hooks`,
+`crocus_dri.so`, Adwaita icons, `pm-is-supported --suspend` (exit 0), and clean
+ACPI poweroff in 8s from real `shutdown -h now` through OpenRC. On the reference
+laptop, a 20s headless `Xvfb` `xfce4-session` run showed none of the
+`pm-is-supported` or icon-theme/pixbuf warnings.
+
+(Initial 2026-12-28 build also passed `qemu-verify.sh`.)
 
 Running `qemu-verify.sh` (example with Nix-provided qemu + OVMF):
 
