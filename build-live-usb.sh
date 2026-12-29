@@ -146,7 +146,7 @@ chmod 0755 "$STAGE/root/Desktop/SoupOS-Installer.desktop"
 
 printf 'Creating compressed golden rootfs archive...\n'
 rm -f "$WORK_DIR/payload/rootfs.tar.xz" "$WORK_DIR/payload/rootfs.tar.xz.sha256"
-XZ_OPT=-T2 tar --numeric-owner -C "$STAGE" -cJf "$WORK_DIR/payload/rootfs.tar.xz" .
+XZ_OPT='-T4 -2' tar --numeric-owner -C "$STAGE" -cJf "$WORK_DIR/payload/rootfs.tar.xz" .
 (cd "$WORK_DIR/payload" && sha256sum rootfs.tar.xz > rootfs.tar.xz.sha256)
 
 ROOT_SIZE=$(du -sb "$STAGE" | cut -f1)
@@ -243,7 +243,7 @@ LOOP=""
 trap - EXIT INT TERM
 
 printf 'Compressing image with xz for transport...\n'
-XZ_OPT='-T2 -3' xz -c "$OUT_IMG" > "$OUT_IMG.xz"
+XZ_OPT='-T4 -1' xz -c "$OUT_IMG" > "$OUT_IMG.xz"
 (cd "$OUT_DIR" && sha256sum "$OUT_IMG_NAME" > "$OUT_IMG_NAME.sha256" && sha256sum "$OUT_IMG_NAME.xz" > "$OUT_IMG_NAME.xz.sha256")
 
 printf '\nLIVE_USB_IMAGE_READY\n%s\n' "$OUT_IMG"
