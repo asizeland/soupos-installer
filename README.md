@@ -78,8 +78,17 @@ Outputs in `<work-dir>/out/`:
 
 Current image (raw size 11521 MiB, built 2026-12-29 from reference laptop with
 `pm-utils`, `adwaita-icon-theme`, `xorg-server` `21.1.26-r1` DRI path fix, Mesa
-`crocus` DRI driver, and `openssh` `10.0.1-r1` declarative `sshd` user/group hooks;
-`pkg db check` and `pkg check` clean on source root):
+with `crocus`+`softpipe` Gallium drivers, and `openssh` `10.0.1-r1` declarative
+`sshd` user/group hooks; `pkg db check` and `pkg check` clean on source root):
+
+Graphics note: `crocus` in Mesa 24.3 covers Intel Gen4–Gen9 only. The reference
+Dell's Tiger Lake Iris Xe (PCI `8086:9a49`, Gen12) maps to Mesa's `iris` driver in
+`pci_id_driver_map.h`, which requires `intel-clc`/`libclc` (LLVM/clang toolchain
+not packaged yet), so Tiger Lake OpenGL currently falls back to software
+`softpipe` until `iris` + LLVM/libclc are packaged. Also `intel-graphics-firmware`
+in this image only packaged two Meteor Lake files (`mtl_*`), leaving Tiger Lake
+`i915/tgl_dmc_*` firmware unloaded (fixed in `ports` `main` for subsequent
+builds).
 
 Verified with `qemu-verify.sh` (`QEMU_VERIFY_OK`, exit 0) under OVMF UEFI + KVM:
 booted the `.img` from a QEMU `usb-storage` device via GRUB's
