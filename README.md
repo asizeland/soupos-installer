@@ -29,7 +29,7 @@ These five files were moved out of `Yaki-Imo/live/` (formerly tracked in git):
 appliance, not SoupOS, and its embedded stage3 archive is pinned to the old
 `v0.1.0` release (`installer.nix` `stage3Name`/`stage3Sha256` and
 `yakimo-install.sh` `STAGE3_NAME`). It also installs a kernel via network
-`pkg install` inside chroot and leaves passwordless test consoles. `../soup-project/bootstrap-handoff.md` and `../soup-project/installation-media.md`
+`pkg install` inside chroot and leaves passwordless test consoles. `../soup-project/content/bootstrap-handoff.md` and `../soup-project/content/installation-media.md`
 (in the `soup-project` repository) still describe its historical behavior.
 
 ## Commands (run from this directory)
