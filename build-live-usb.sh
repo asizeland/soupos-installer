@@ -8,6 +8,7 @@ WORK_DIR="${SOUPOS_LIVE_WORK:-/root/soupos-live-build}"
 OUT_IMG_NAME="${SOUPOS_LIVE_IMG_NAME:-soupos-live-x86_64.img}"
 ASSETS_DIR=""
 INSTALLER_SCRIPT=""
+KEEP_WIFI=0
 
 die() { printf 'build-live-usb: error: %s\n' "$*" >&2; exit 1; }
 
@@ -19,6 +20,7 @@ Usage: build-live-usb.sh --assets-dir DIR --installer-script FILE [options]
   --src-root DIR           Source root filesystem (default: /).
   --work-dir DIR           Build workspace (default: /root/soupos-live-build).
   --img-name NAME          Output image filename (default: soupos-live-x86_64.img).
+  --keep-wifi-credentials  Keep host Wi-Fi connection profiles (default: scrub them).
 EOF
 }
 
@@ -29,6 +31,7 @@ while [ $# -gt 0 ]; do
         --src-root) SRC_ROOT="${2:?}"; shift 2 ;;
         --work-dir) WORK_DIR="${2:?}"; shift 2 ;;
         --img-name) OUT_IMG_NAME="${2:?}"; shift 2 ;;
+        --keep-wifi-credentials) KEEP_WIFI=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) die "unknown argument: $1" ;;
     esac
@@ -102,6 +105,12 @@ mkdir -p "$STAGE/var/cache/pkg/sources" "$STAGE/var/lib/pkg/cache"
 rm -f "$STAGE"/etc/ssh/ssh_host_* "$STAGE/etc/machine-id" "$STAGE/var/lib/dbus/machine-id" \
       "$STAGE"/root/.bash_history "$STAGE"/tmp/* "$STAGE"/var/tmp/* 2>/dev/null || true
 
+mkdir -p "$STAGE/etc/NetworkManager/system-connections"
+chmod 0700 "$STAGE/etc/NetworkManager/system-connections"
+if [ "$KEEP_WIFI" -eq 0 ]; then
+    find "$STAGE/etc/NetworkManager/system-connections" -mindepth 1 -type f -delete
+fi
+
 # Materialize /boot kernel files as real regular files for unambiguous GRUB and host reads.
 for k in "$STAGE"/boot/vmlinuz-* "$STAGE"/boot/config-*; do
     if [ -L "$k" ]; then
@@ -130,6 +139,10 @@ printf '#!/bin/sh\nexec startxfce4\n' > "$STAGE/root/.xinitrc"
 chmod 0755 "$STAGE/root/.xinitrc"
 
 install -m 0755 "$INSTALLER_SCRIPT" "$STAGE/usr/sbin/soupos-install"
+WIFI_HELPER="$(dirname "$INSTALLER_SCRIPT")/soupos-wifi-connect.sh"
+if [ -f "$WIFI_HELPER" ]; then
+    install -m 0755 "$WIFI_HELPER" "$STAGE/usr/sbin/soupos-wifi"
+fi
 install -m 0755 "$ASSETS_DIR/mkfs.fat" "$STAGE/usr/lib/soupos-install/mkfs.fat"
 install -m 0644 "$ASSETS_DIR/BOOTX64.EFI" "$STAGE/usr/lib/soupos-install/BOOTX64.EFI"
 

@@ -10,6 +10,7 @@ FORMAT_ROOT=0
 FORMAT_EFI=0
 ASSUME_YES=0
 RUN_CHECKS=1
+COPY_WIFI=1
 
 die() { printf 'soupos-install: error: %s\n' "$*" >&2; exit 1; }
 
@@ -34,6 +35,8 @@ Options:
                       override with SOUPOS_PAYLOAD_DIR).
   --yes               Do not prompt for the final YES confirmation.
   --no-check          Skip chroot pkg db check and pkg check (not recommended).
+  --copy-wifi         Copy live NetworkManager profiles to target (default).
+  --no-copy-wifi      Do not copy live NetworkManager profiles to target.
   -h, --help          Show this help.
 
 Notes:
@@ -56,6 +59,8 @@ while [ $# -gt 0 ]; do
         --payload-dir) PAYLOAD_DIR="${2:?--payload-dir requires a directory}"; shift 2 ;;
         --yes) ASSUME_YES=1; shift ;;
         --no-check) RUN_CHECKS=0; shift ;;
+        --copy-wifi) COPY_WIFI=1; shift ;;
+        --no-copy-wifi) COPY_WIFI=0; shift ;;
         -h|--help) usage; exit 0 ;;
         *) die "unknown argument: $1 (use --help)" ;;
     esac
@@ -225,6 +230,18 @@ cat > "$TARGET_DIR/etc/hosts" <<EOF
 127.0.0.1 localhost $HOSTNAME_NAME
 ::1 localhost $HOSTNAME_NAME
 EOF
+
+mkdir -p "$TARGET_DIR/etc/NetworkManager/system-connections"
+chmod 0700 "$TARGET_DIR/etc/NetworkManager/system-connections"
+if [ "$COPY_WIFI" -eq 1 ] && [ -d /etc/NetworkManager/system-connections ]; then
+    COPIED_NM=0
+    for nc in /etc/NetworkManager/system-connections/*; do
+        [ -f "$nc" ] || continue
+        install -m 0600 -o 0 -g 0 "$nc" "$TARGET_DIR/etc/NetworkManager/system-connections/$(basename "$nc")"
+        COPIED_NM=$((COPIED_NM + 1))
+    done
+    printf "Copied %d NetworkManager profile(s) from live session to target (0600 root:root).\n" "$COPIED_NM"
+fi
 
 NEW_MACHINE_ID=$(tr -d '-' < /proc/sys/kernel/random/uuid)
 printf '%s\n' "$NEW_MACHINE_ID" > "$TARGET_DIR/etc/machine-id"

@@ -169,7 +169,9 @@ Requirements:
    ```
 
    Useful flags: `--hostname NAME` (default `soupos`), `--format-efi` (reformat ESP
-   FAT32 too), `--yes` (skip typing `YES`), `--no-check` (skip chroot checks).
+   FAT32 too), `--yes` (skip typing `YES`), `--no-check` (skip chroot checks), and
+   `--copy-wifi` / `--no-copy-wifi` (copy live NetworkManager profiles to target;
+   `--copy-wifi` is default).
    The installer refuses to touch devices backing any currently mounted
    filesystem, so it cannot overwrite the running live USB.
 
@@ -190,6 +192,52 @@ Requirements:
   rootfs; it is refreshed via `git pull` on the machine itself.
 - Installed targets keep `soupos-install` and `/usr/lib/soupos-install/` (without
   the nested `rootfs.tar.xz`, which is only stored on the live USB).
+
+## Wi-Fi on the live USB and FreeBSD-style installer requirements
+
+By default `build-live-usb.sh` **strips all NetworkManager Wi-Fi connection
+profiles** from the golden base rootfs and the live rootfs, so saved home Wi-Fi
+passphrases from the reference machine never ship in the base image. Pass
+`--keep-wifi-credentials` only when deliberately making a personal image.
+
+To connect Wi-Fi inside the live environment:
+
+```sh
+soupos-wifi          # interactive SSID list + hidden passphrase prompt (nmcli wrapper)
+# or directly: nmcli device wifi connect "SSID" password "PASS"
+```
+
+This writes a `0600` root-owned connection profile under
+`/etc/NetworkManager/system-connections/` in the live session. On install,
+`soupos-install` copies live NetworkManager connection profiles into the target
+root with mode `0600` (and `0700` directory mode), so the installed system
+auto-connects on boot without the base image ever containing credentials.
+Pass `--no-copy-wifi` to opt out.
+
+## FreeBSD-style installer design checklist (remember for v0.5.0)
+
+- **Wi-Fi `netconfig`-style step during install** (like FreeBSD `bsdinstall`):
+  choose interface (Ethernet DHCP / Wi-Fi interface / skip for now), trigger
+  rescan (`nmcli device wifi rescan`), present a numbered SSID/signal/security
+  menu, prompt passphrase with hidden input (`read -s`) for WPA/WPA2/WPA3 or
+  blank for open networks, run `nmcli device wifi connect`, and verify
+  connectivity before continuing (used both for optional network package
+  downloads during install and to save the chosen connection on the target).
+  Handle connect failure with retry/choose-another-network rather than aborting
+  installation. Also allow reusing the connection already configured on live
+  (`--copy-wifi` default).
+- **Base image must be clean of personal state**: keep Wi-Fi profile scrubbing
+  default (never rely on users deleting files themselves), and review other
+  personal state copied from reference hosts (`/root/.ssh/authorized_keys`,
+  root password/hash, host identity files — `machine-id`, SSH host keys already
+  regenerated/cleared).
+- **Real credentials on installed target**: replace test-machine passwordless
+  root tty1 autologin (`c1` in `/etc/inittab`) and locked root password (`*`)
+  with interactive root password prompt and a `getty`/`login` console line,
+  plus optional non-root user creation with chosen privileges.
+- **Enable services declaratively**: use recipe-shipped OpenRC scripts and
+  `[[hooks.openrc_services]]` (e.g. `NetworkManager` / `wpa_supplicant` / `sshd`)
+  instead of hand-made symlinks outside `pkg` management.
 
 ## Future hardware coverage (offline USB out-of-the-box)
 
