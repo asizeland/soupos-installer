@@ -169,3 +169,23 @@ Requirements:
   rootfs; it is refreshed via `git pull` on the machine itself.
 - Installed targets keep `soupos-install` and `/usr/lib/soupos-install/` (without
   the nested `rootfs.tar.xz`, which is only stored on the live USB).
+
+## Future hardware coverage (offline USB out-of-the-box)
+
+For future image versions (not required for current test-machine validation):
+
+- Multi-vendor Wi-Fi offline: bundle non-Intel Wi-Fi firmware packages alongside
+  `intel-wifi-firmware` (Realtek/Mediatek/Atheros/Broadcom firmware recipes from
+  `ports`) and ensure kernel configs/modules cover those chipsets, with module
+  auto-loading and firmware paths working from the offline store rootfs. Include
+  an easy offline network-join path (`nmcli` is available; consider enabling
+  NetworkManager TUI for `nmtui` or a small GUI frontend).
+- Multi-vendor graphics offline: extend Mesa beyond Intel `crocus` (e.g. AMD
+  `radeonsi`/`amdgpu` DRI + kernel driver, and open NVIDIA support where viable;
+  check whether LLVM packaging is needed for those Gallium drivers first).
+  `modesetting` works generally for display with software GL when no DRI driver
+  matches. Consider keeping proprietary `nvidia-drivers` in a separate image
+  variant rather than the base image.
+- Verify every newly added offline driver by booting the USB with no network
+  cable and confirming Wi-Fi scan/connect on non-Intel hardware and accelerated
+  GL renderer (`crocus` or target DRI driver) on non-Intel GPU.
