@@ -111,6 +111,15 @@ for k in "$STAGE"/boot/vmlinuz-* "$STAGE"/boot/config-*; do
     fi
 done
 
+if ! grep -q '^l0:0:wait:' "$STAGE/etc/inittab" 2>/dev/null; then
+    cat >> "$STAGE/etc/inittab" <<'EOF'
+l0:0:wait:/sbin/openrc shutdown
+lp:0:wait:/sbin/poweroff -f
+l6:6:wait:/sbin/openrc shutdown
+lr:6:wait:/sbin/reboot -f
+EOF
+fi
+
 printf 'soupos\n' > "$STAGE/etc/hostname"
 cat > "$STAGE/etc/hosts" <<'EOF'
 127.0.0.1 localhost soupos
