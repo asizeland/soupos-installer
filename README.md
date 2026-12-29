@@ -76,32 +76,33 @@ Outputs in `<work-dir>/out/`:
 
 ### Verification status
 
-Current image (raw size 11521 MiB, built 2026-12-29 from reference laptop with
-`pm-utils`, `adwaita-icon-theme`, `xorg-server` `21.1.26-r1` DRI path fix, Mesa
-with `crocus`+`softpipe` Gallium drivers, and `openssh` `10.0.1-r1` declarative
-`sshd` user/group hooks; `pkg db check` and `pkg check` clean on source root):
+Current verified image (built 2026-12-29 from SoupOS installed on reference Dell
+with Mesa `24.3.4-r3` (`crocus,iris,softpipe` with source-built LLVM/clang 19.1.7
+and `libclc` 19.1.7), full `intel-graphics-firmware` `i915/` set from kernel.org,
+`xorg-server` `21.1.26-r1` DRI path fix, `pm-utils`, `adwaita-icon-theme`, and
+`openssh` `10.0.1-r1` declarative `sshd` user/group hooks):
 
-Graphics note: `crocus` in Mesa 24.3 covers Intel Gen4–Gen9 only. The reference
-Dell's Tiger Lake Iris Xe (PCI `8086:9a49`, Gen12) maps to Mesa's `iris` driver in
-`pci_id_driver_map.h`, which requires `intel-clc`/`libclc` (LLVM/clang toolchain
-not packaged yet), so Tiger Lake OpenGL currently falls back to software
-`softpipe` until `iris` + LLVM/libclc are packaged. Also `intel-graphics-firmware`
-in this image only packaged two Meteor Lake files (`mtl_*`), leaving Tiger Lake
-`i915/tgl_dmc_*` firmware unloaded (fixed in `ports` `main` for subsequent
-builds).
+- Raw `.img` size: **12545 MiB** (13154385920 bytes), raw sha256 `2b89e6e86866f7f5c795bc31bfa392de502c13ce1ccabe24f989d443cc30ad9c`.
+- `.img.xz` sha256: `921a6baa2e7fb65764a78ca29fafa6166c06008cef2e313e0efbe613d3c6a3dc` (matches `out/soupos-live-x86_64.img.xz.sha256`).
+- Wi-Fi credentials: scrubbed by default (`0` NetworkManager profiles on live and
+  verified `0` on installed target in QEMU). Includes `soupos-wifi` interactive
+  helper and default live-to-target profile copy in `soupos-install`.
 
-Verified with `qemu-verify.sh` (`QEMU_VERIFY_OK`, exit 0) under OVMF UEFI + KVM:
-booted the `.img` from a QEMU `usb-storage` device via GRUB's
+Verified on this exact image with `qemu-verify.sh` (`QEMU_VERIFY_OK`, exit 0)
+under OVMF UEFI + KVM: booted `.img` from a QEMU `usb-storage` device via GRUB's
 `EFI/BOOT/BOOTX64.EFI` into OpenRC (`/dev/sda2` root), `pkg db check` and
 `pkg check` clean in live, ran `soupos-install` onto a blank virtio disk
 (`SOUPOS_INSTALL_COMPLETE`, target chroot checks clean), then booted the
 installed disk alone via OVMF (`soupos-installed` on `/dev/vda2`, UUID `fstab`
-match, `pkg db check` and `pkg check` clean). Additional boot of that installed
-target verified `sshd -t`, declarative `sshd` account, `no failed hooks`,
-`crocus_dri.so`, Adwaita icons, `pm-is-supported --suspend` (exit 0), and clean
-ACPI poweroff in 8s from real `shutdown -h now` through OpenRC. On the reference
-laptop, a 20s headless `Xvfb` `xfce4-session` run showed none of the
-`pm-is-supported` or icon-theme/pixbuf warnings.
+match, `pkg db check` and `pkg check` clean). Extra boot of installed target
+confirmed `iris_dri.so` and `i915/tgl_dmc_ver2_12.bin` present, `sshd -t` OK, and
+clean ACPI poweroff in 8s via real `shutdown -h now` through OpenRC.
+
+On the reference Dell (installed system before snapshot), Mesa `iris` hardware
+OpenGL was verified via EGL+GBM probe and Xorg/GLX (`GL_RENDERER=Mesa Intel(R)
+Iris(R) Xe Graphics (TGL GT2)`, OpenGL 4.6), and a 20s headless `Xvfb`
+`xfce4-session` run showed none of the `pm-is-supported` or icon-theme/pixbuf
+warnings.
 
 (Initial 2026-12-28 build also passed `qemu-verify.sh`.)
 
