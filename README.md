@@ -126,7 +126,11 @@ when possible, and never unplug a stick while `dd`/`fsync` is still running.
 
 Verify the target device path with `lsblk -o NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MODEL,TRAN`
 first. Unmount any auto-mounted USB partitions. Write to the **whole device**,
-never a partition:
+never a partition. Do this from a root console (no desktop udisks auto-mounter):
+verify with `findmnt` that no partition of the stick is mounted before `dd`, and
+run `sync` afterwards — otherwise dirty page cache from a mounted old ext4
+filesystem can flush over the new image (torn superblock/group-descriptor mix,
+observed as ext4 group-0 checksum failure and `-117` on boot):
 
 ```sh
 (cd out && sha256sum -c soupos-live-x86_64.img.xz.sha256)
