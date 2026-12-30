@@ -29,8 +29,9 @@ These five files were moved out of `Yaki-Imo/live/` (formerly tracked in git):
 appliance, not SoupOS, and its embedded stage3 archive is pinned to the old
 `v0.1.0` release (`installer.nix` `stage3Name`/`stage3Sha256` and
 `yakimo-install.sh` `STAGE3_NAME`). It also installs a kernel via network
-`pkg install` inside chroot and leaves passwordless test consoles. `../soup-project/content/bootstrap-handoff.md` and `../soup-project/content/installation-media.md`
-(in the `soup-project` repository) still describe its historical behavior.
+`pkg install` inside chroot and leaves passwordless test consoles. `../soup-project/content/installation-media.md` now documents the current live USB
+installer procedure, while `../soup-project/content/bootstrap-handoff.md` covers
+the earlier bootstrap.
 
 ## Commands (run from this directory)
 
@@ -52,6 +53,7 @@ Files:
 | File | Purpose |
 |---|---|
 | `soupos-live-install.sh` | Offline target installer embedded in the live image at `/usr/sbin/soupos-install`. Extracts a verified golden `rootfs.tar.xz` offline (no network, no package compilation during install), writes UUID-based `/etc/fstab`, hostname/hosts, fresh `/etc/machine-id`, regenerates SSH host keys, installs GRUB EFI (`BOOTX64.EFI` + `grub.cfg` loader chain, matching the Dell's proven no-initramfs UEFI boot), and runs `pkg db check` and `pkg check` inside chroot (both must pass). |
+| `soupos-wifi-connect.sh` | Interactive Wi-Fi helper installed as `/usr/sbin/soupos-wifi` inside images (lists networks, prompts SSID and hidden passphrase via `nmcli`). |
 | `build-live-usb.sh` | Runs as root on a clean SoupOS host (e.g. the reference laptop via SSH). Verifies `pkg db check` first, snapshots rootfs into staging (excludes `/proc`, `/sys`, `/dev`, `/run`, `/tmp`, `/var/lib/pkg/build`, `/var/lib/pkg/cache`, `/var/cache/pkg`, `/swapfile`), materializes `/boot/vmlinuz-*` as regular files, creates `rootfs.tar.xz` + sha256, and builds a `dd`-writable raw GPT image (FAT32 ESP + ext4 live root) plus `.xz` compressed form. |
 | `qemu-verify.sh` | Rootless QEMU + OVMF UEFI end-to-end test: boots the live image from a USB-storage device, SSHes in and runs `soupos-install` onto a blank scratch disk, then reboots the installed disk alone and verifies hostname, `fstab`, kernel file, and `pkg db check` / `pkg check`. |
 | `assets/` | `BOOTX64.EFI` (GRUB EFI binary from the reference laptop ESP, sha256 `a831af01...`) and static musl `mkfs.fat` from `dosfstools` 4.2 (used when formatting a new ESP). |
